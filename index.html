@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neo-Budget | Personal Finance</title>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons (Optional for better look, but using Emojis for Brutalism style) -->
+    <style>
+        :root {
+            --bg: #fdf6e3;
+            --text: #1a1a1a;
+            --border: #000000;
+            --accent-1: #ff7eb6; /* Pink/Coral */
+            --accent-2: #23d18b; /* Green Mint */
+            --accent-3: #ffde59; /* Yellow */
+            --accent-4: #4d94ff; /* Blue */
+            --card-shadow: 6px 6px 0px 0px #000;
+            --btn-shadow: 3px 3px 0px 0px #000;
+            --font-main: 'Arial Black', 'Arial', sans-serif;
+        }
+
+        [data-theme="dark"] {
+            --bg: #1a1a1a;
+            --text: #fdf6e3;
+            --border: #ffffff;
+            --card-shadow: 6px 6px 0px 0px #ffffff;
+            --btn-shadow: 3px 3px 0px 0px #ffffff;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; transition: transform 0.1s; }
+        body { 
+            background-color: var(--bg); 
+            color: var(--text); 
+            font-family: 'Inter', sans-serif; 
+            padding: 20px;
+            max-width: 600px;
+            margin: auto;
+        }
+
+        h1, h2, h3 { font-family: var(--font-main); text-transform: uppercase; margin-bottom: 15px; }
+
+        /* NEO-BRUTALISM COMPONENTS */
+        .card {
+            background: #fff;
+            border: 4px solid var(--border);
+            box-shadow: var(--card-shadow);
+            padding: 20px;
+            margin-bottom: 25px;
+            color: #000;
+        }
+        [data-theme="dark"] .card { background: #222; color: #fff; }
+
+        .btn {
+            background: var(--accent-3);
+            border: 3px solid var(--border);
+            box-shadow: var(--btn-shadow);
+            padding: 10px 20px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn:active { transform: translate(2px, 2px); box-shadow: none; }
+        .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+        .btn-red { background: var(--accent-1); }
+        .btn-green { background: var(--accent-2); }
+
+        .input-group { margin-bottom: 15px; display: flex; flex-direction: column; }
+        input, select, textarea {
+            border: 3px solid var(--border);
+            padding: 10px;
+            font-size: 1rem;
+            width: 100%;
+            margin-top: 5px;
+            font-family: inherit;
+        }
+
+        /* DASHBOARD GRID */
+        .grid-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .full-width { grid-column: span 2; }
+
+        /* PROGRESS BAR */
+        .progress-container { background: #ddd; height: 20px; border: 2px solid #000; margin-top: 10px; position: relative; }
+        .progress-bar { height: 100%; width: 0%; transition: width 0.5s; border-right: 2px solid #000; }
+
+        /* LIST */
+        .transaction-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #000;
+            padding: 10px 0;
+        }
+        .transaction-item:last-child { border: none; }
+
+        /* UTILS */
+        .flex { display: flex; justify-content: space-between; align-items: center; }
+        .hidden { display: none; }
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 100;
+        }
+
+        /* THEME TOGGLE */
+        #theme-toggle { position: fixed; top: 20px; right: 20px; z-index: 50; border-radius: 50%; width: 50px; height: 50px; }
+
+        .tag { padding: 2px 8px; border: 2px solid #000; font-size: 0.7rem; font-weight: bold; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <button id="theme-toggle" class="btn">🌓</button>
+
+    <header>
+        <h1>NEO-BUDGET 💸</h1>
+        <div class="card" style="background: var(--accent-3);">
+            <p>Saldo Saat Ini</p>
+            <h2 id="balance-val">Rp 0</h2>
+            <div class="grid-stats">
+                <div>
+                    <small>Pemasukan</small>
+                    <p id="total-income" style="color: green; font-weight: bold;">Rp 0</p>
+                </div>
+                <div>
+                    <small>Pengeluaran</small>
+                    <p id="total-expense" style="color: red; font-weight: bold;">Rp 0</p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- STATS AREA -->
+    <div class="card">
+        <h3>Grafik & Statistik</h3>
+        <canvas id="expenseChart" height="200"></canvas>
+        <div id="stats-summary" style="margin-top: 15px; font-size: 0.85rem; line-height: 1.6;">
+            <!-- Dynamic Stats -->
+        </div>
+    </div>
+
+    <!-- BUDGET AREA -->
+    <div class="card" id="budget-section">
+        <h3>Budget Bulanan</h3>
+        <div id="budget-list"></div>
+        <button class="btn btn-sm" onclick="toggleModal('modal-budget')" style="margin-top: 10px;">+ Set Budget</button>
+    </div>
+
+    <!-- ACTIONS -->
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <button class="btn btn-green" onclick="openTransactionModal('income')" style="flex: 1;">+ Income</button>
+        <button class="btn btn-red" onclick="openTransactionModal('expense')" style="flex: 1;">- Expense</button>
+    </div>
+
+    <!-- FILTER & SEARCH -->
+    <div class="card">
+        <input type="text" id="search-input" placeholder="Cari catatan..." onkeyup="renderTransactions()">
+        <div class="flex" style="margin-top:10px; gap: 5px;">
+            <select id="filter-category" onchange="renderTransactions()"></select>
+            <input type="month" id="filter-month" onchange="renderTransactions()">
+        </div>
+    </div>
+
+    <!-- TRANSACTION LIST -->
+    <div id="transaction-container">
+        <!-- Rendered by JS -->
+    </div>
+
+    <div class="card" style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button class="btn btn-sm" onclick="exportCSV()">Export CSV</button>
+        <button class="btn btn-sm" onclick="document.getElementById('import-file').click()">Import JSON</button>
+        <input type="file" id="import-file" hidden accept=".json" onchange="importJSON(event)">
+        <button class="btn btn-sm btn-red" onclick="resetData()">Clear All</button>
+    </div>
+
+    <!-- MODAL TRANSACTION -->
+    <div id="modal-tx" class="modal hidden">
+        <div class="card" style="width: 90%; max-width: 400px;">
+            <h2 id="modal-title">Transaksi</h2>
+            <div class="input-group">
+                <label>Jumlah (Rp)</label>
+                <input type="number" id="tx-amount" placeholder="10000">
+            </div>
+            <div class="input-group">
+                <label>Kategori</label>
+                <div class="flex">
+                    <select id="tx-category" style="flex: 1;"></select>
+                    <button class="btn btn-sm" onclick="toggleModal('modal-cat')">+</button>
+                </div>
+            </div>
+            <div class="input-group">
+                <label>Tanggal</label>
+                <input type="date" id="tx-date">
+            </div>
+            <div class="input-group">
+                <label>Catatan</label>
+                <input type="text" id="tx-note" placeholder="Misal: Makan siang">
+            </div>
+            <div class="flex">
+                <button class="btn btn-red" onclick="toggleModal('modal-tx')">Batal</button>
+                <button class="btn btn-green" onclick="saveTransaction()">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CATEGORY -->
+    <div id="modal-cat" class="modal hidden">
+        <div class="card" style="width: 90%; max-width: 400px;">
+            <h2>Tambah Kategori</h2>
+            <input type="text" id="cat-name" placeholder="Nama: Transportasi">
+            <input type="text" id="cat-emoji" placeholder="Emoji: 🚗">
+            <div class="flex" style="margin-top: 15px;">
+                <button class="btn" onclick="toggleModal('modal-cat')">Batal</button>
+                <button class="btn btn-green" onclick="saveCategory()">Tambah</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL BUDGET -->
+    <div id="modal-budget" class="modal hidden">
+        <div class="card" style="width: 90%; max-width: 400px;">
+            <h2>Set Budget</h2>
+            <select id="budget-cat-select"></select>
+            <input type="number" id="budget-limit" placeholder="Limit Rp">
+            <div class="flex" style="margin-top: 15px;">
+                <button class="btn" onclick="toggleModal('modal-budget')">Batal</button>
+                <button class="btn btn-green" onclick="saveBudget()">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA STATE ---
+        let transactions = JSON.parse(localStorage.getItem('neo_tx')) || [];
+        let categories = JSON.parse(localStorage.getItem('neo_cat')) || [
+            { id: 'cat1', name: 'Makan', emoji: '🍔', color: 'var(--accent-3)' },
+            { id: 'cat2', name: 'Transport', emoji: '🚗', color: 'var(--accent-4)' },
+            { id: 'cat3', name: 'Hiburan', emoji: '🎬', color: 'var(--accent-1)' },
+            { id: 'cat4', name: 'Kesehatan', emoji: '🏥', color: 'var(--accent-2)' }
+        ];
+        let budgets = JSON.parse(localStorage.getItem('neo_budget')) || {};
+        let currentTxType = 'expense';
+        let chartInstance = null;
+
+        // --- INIT ---
+        window.onload = () => {
+            document.getElementById('tx-date').valueAsDate = new Date();
+            document.getElementById('filter-month').value = new Date().toISOString().substring(0, 7);
+            initTheme();
+            updateCategoryUI();
+            refreshUI();
+        };
+
+        // --- CORE LOGIC ---
+        function refreshUI() {
+            renderTransactions();
+            updateSummary();
+            renderBudgets();
+            updateChart();
+            saveData();
+        }
+
+        function saveData() {
+            localStorage.setItem('neo_tx', JSON.stringify(transactions));
+            localStorage.setItem('neo_cat', JSON.stringify(categories));
+            localStorage.setItem('neo_budget', JSON.stringify(budgets));
+        }
+
+        function updateSummary() {
+            const now = new Date();
+            const currentMonth = now.getMonth();
+            const currentYear = now.getFullYear();
+
+            const monthlyTx = transactions.filter(t => {
+                const d = new Date(t.date);
+                return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+            });
+
+            const income = monthlyTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+            const expense = monthlyTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+            const totalBalance = transactions.reduce((s, t) => t.type === 'income' ? s + t.amount : s - t.amount, 0);
+
+            document.getElementById('balance-val').innerText = formatIDR(totalBalance);
+            document.getElementById('total-income').innerText = formatIDR(income);
+            document.getElementById('total-expense').innerText = formatIDR(expense);
+
+            // Stats Logic
+            const dailyAvg = expense / (now.getDate() || 1);
+            const catTotals = {};
+            monthlyTx.filter(t => t.type === 'expense').forEach(t => {
+                catTotals[t.categoryId] = (catTotals[t.categoryId] || 0) + t.amount;
+            });
+            let topCatId = Object.keys(catTotals).reduce((a, b) => catTotals[a] > catTotals[b] ? a : b, null);
+            let topCat = categories.find(c => c.id === topCatId);
+
+            document.getElementById('stats-summary').innerHTML = `
+                📅 Rata-rata pengeluaran harian: <b>${formatIDR(dailyAvg)}</b><br>
+                🔥 Kategori paling boros: <b>${topCat ? topCat.emoji + ' ' + topCat.name : '-'}</b>
+            `;
+        }
+
+        function renderTransactions() {
+            const container = document.getElementById('transaction-container');
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const filterCat = document.getElementById('filter-category').value;
+            const filterMonth = document.getElementById('filter-month').value;
+
+            container.innerHTML = '';
+
+            let filtered = transactions.filter(t => {
+                const matchesSearch = t.note.toLowerCase().includes(search);
+                const matchesCat = filterCat === 'all' || t.categoryId === filterCat;
+                const matchesMonth = t.date.startsWith(filterMonth);
+                return matchesSearch && matchesCat && matchesMonth;
+            });
+
+            // Group by date
+            const grouped = filtered.sort((a,b) => new Date(b.date) - new Date(a.date))
+                .reduce((groups, tx) => {
+                    const date = tx.date;
+                    if (!groups[date]) groups[date] = [];
+                    groups[date].push(tx);
+                    return groups;
+                }, {});
+
+            for (const date in grouped) {
+                let dateHeader = document.createElement('h3');
+                dateHeader.innerText = formatDate(date);
+                dateHeader.style.marginTop = "20px";
+                container.appendChild(dateHeader);
+
+                grouped[date].forEach(tx => {
+                    const cat = categories.find(c => c.id === tx.categoryId) || {emoji: '❓', name: 'Unknown'};
+                    const div = document.createElement('div');
+                    div.className = 'transaction-item';
+                    div.innerHTML = `
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <span style="font-size: 1.5rem;">${cat.emoji}</span>
+                            <div>
+                                <b>${tx.note || cat.name}</b><br>
+                                <small>${cat.name}</small>
+                            </div>
+                        </div>
+                        <div style="text-align: right;">
+                            <span style="font-weight:bold; color: ${tx.type === 'income' ? 'green' : 'red'};">
+                                ${tx.type === 'income' ? '+' : '-'} ${formatIDR(tx.amount)}
+                            </span><br>
+                            <button class="btn btn-sm btn-red" onclick="deleteTx('${tx.id}')">🗑️</button>
+                        </div>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+        }
+
+        function renderBudgets() {
+            const list = document.getElementById('budget-list');
+            list.innerHTML = '';
+            const now = new Date().toISOString().substring(0, 7);
+            
+            for (const catId in budgets) {
+                const cat = categories.find(c => c.id === catId);
+                if (!cat) continue;
+
+                const spent = transactions
+                    .filter(t => t.categoryId === catId && t.type === 'expense' && t.date.startsWith(now))
+                    .reduce((s, t) => s + t.amount, 0);
+                
+                const limit = budgets[catId];
+                const percent = Math.min((spent / limit) * 100, 100);
+                let barColor = 'var(--accent-2)';
+                if (percent > 70) barColor = 'var(--accent-3)';
+                if (percent >= 100) barColor = 'var(--accent-1)';
+
+                list.innerHTML += `
+                    <div style="margin-bottom: 15px;">
+                        <div class="flex">
+                            <small>${cat.emoji} ${cat.name}</small>
+                            <small>${formatIDR(spent)} / ${formatIDR(limit)}</small>
+                        </div>
+                        <div class="progress-container">
+                            <div class="progress-bar" style="width: ${percent}%; background: ${barColor};"></div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        // --- CHART ---
+        function updateChart() {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            const now = new Date().toISOString().substring(0, 7);
+            const monthlyExpenses = transactions.filter(t => t.type === 'expense' && t.date.startsWith(now));
+            
+            const dataMap = {};
+            monthlyExpenses.forEach(t => {
+                const cat = categories.find(c => c.id === t.categoryId);
+                const label = cat ? cat.name : 'Lainnya';
+                dataMap[label] = (dataMap[label] || 0) + t.amount;
+            });
+
+            if (chartInstance) chartInstance.destroy();
+            
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(dataMap),
+                    datasets: [{
+                        data: Object.values(dataMap),
+                        backgroundColor: ['#ff7eb6', '#23d18b', '#ffde59', '#4d94ff', '#bf94ff'],
+                        borderWidth: 3,
+                        borderColor: '#000'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'bottom', labels: { font: { weight: 'bold' } } } }
+                }
+            });
+        }
+
+        // --- ACTIONS ---
+        function openTransactionModal(type) {
+            currentTxType = type;
+            document.getElementById('modal-title').innerText = type === 'income' ? 'Pemasukan Baru' : 'Pengeluaran Baru';
+            toggleModal('modal-tx');
+        }
+
+        function saveTransaction() {
+            const amount = parseInt(document.getElementById('tx-amount').value);
+            const categoryId = document.getElementById('tx-category').value;
+            const date = document.getElementById('tx-date').value;
+            const note = document.getElementById('tx-note').value;
+
+            if (!amount || !categoryId || !date) return alert('Isi data dengan lengkap!');
+
+            const newTx = { id: Date.now().toString(), type: currentTxType, amount, categoryId, date, note };
+            transactions.push(newTx);
+            toggleModal('modal-tx');
+            clearTxForm();
+            refreshUI();
+        }
+
+        function deleteTx(id) {
+            if (confirm('Hapus transaksi ini?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                refreshUI();
+            }
+        }
+
+        function saveCategory() {
+            const name = document.getElementById('cat-name').value;
+            const emoji = document.getElementById('cat-emoji').value || '💰';
+            if (!name) return;
+            
+            const newCat = { id: 'cat_' + Date.now(), name, emoji };
+            categories.push(newCat);
+            updateCategoryUI();
+            toggleModal('modal-cat');
+        }
+
+        function saveBudget() {
+            const catId = document.getElementById('budget-cat-select').value;
+            const limit = parseInt(document.getElementById('budget-limit').value);
+            if (!catId || !limit) return;
+            budgets[catId] = limit;
+            toggleModal('modal-budget');
+            refreshUI();
+        }
+
+        // --- UI HELPERS ---
+        function toggleModal(id) {
+            document.getElementById(id).classList.toggle('hidden');
+        }
+
+        function clearTxForm() {
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-note').value = '';
+        }
+
+        function updateCategoryUI() {
+            const selects = ['tx-category', 'filter-category', 'budget-cat-select'];
+            selects.forEach(sId => {
+                const el = document.getElementById(sId);
+                el.innerHTML = sId === 'filter-category' ? '<option value="all">Semua Kategori</option>' : '';
+                categories.forEach(c => {
+                    el.innerHTML += `<option value="${c.id}">${c.emoji} ${c.name}</option>`;
+                });
+            });
+        }
+
+        function formatIDR(num) {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num);
+        }
+
+        function formatDate(dateStr) {
+            const options = { weekday: 'long', day: 'numeric', month: 'short' };
+            return new Date(dateStr).toLocaleDateString('id-ID', options);
+        }
+
+        // --- THEME ---
+        function initTheme() {
+            const saved = localStorage.getItem('neo_theme') || 'light';
+            document.body.setAttribute('data-theme', saved);
+            document.getElementById('theme-toggle').onclick = () => {
+                const current = document.body.getAttribute('data-theme');
+                const next = current === 'light' ? 'dark' : 'light';
+                document.body.setAttribute('data-theme', next);
+                localStorage.setItem('neo_theme', next);
+            };
+        }
+
+        // --- DATA MGMT ---
+        function exportCSV() {
+            let csv = "Tanggal,Tipe,Kategori,Catatan,Jumlah\n";
+            transactions.forEach(t => {
+                const cat = categories.find(c => c.id === t.categoryId)?.name || '';
+                csv += `${t.date},${t.type},${cat},"${t.note}",${t.amount}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `budget_export_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.transactions) {
+                        transactions = data.transactions;
+                        categories = data.categories || categories;
+                        budgets = data.budgets || budgets;
+                        refreshUI();
+                        alert('Data berhasil diimport!');
+                    }
+                } catch (err) { alert('Format file tidak valid!'); }
+            };
+            reader.readAsText(file);
+        }
+
+        function resetData() {
+            if (confirm('Hapus semua data permanen?')) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
